@@ -6,6 +6,11 @@
   <title>PokéBinder — Family Card Collection</title>
   <link rel="icon" type="image/svg+xml" href="/assets/pokebinder-icon.svg" />
   <link rel="apple-touch-icon" href="/assets/pokebinder-icon.svg" />
+  <script>
+    try {
+      document.documentElement.classList.toggle("dark", localStorage.getItem("pokebinder:theme") === "dark");
+    } catch {}
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body {
@@ -26,6 +31,104 @@
     .missing-card:hover img {
       opacity: 0.75;
     }
+
+    .play-mat {
+      --mat: #eaf4f8;
+      --zone: #fff;
+      --line: #8aa8ba;
+      --selected: #1d4ed8;
+      --selected-zone: #dbeafe;
+      background: var(--mat);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: clamp(0.45rem, 2vw, 1rem);
+    }
+    .play-side {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1fr);
+      grid-template-areas: "label label label" "prizes active discard" "prizes bench deck";
+      gap: 0.4rem;
+    }
+    .play-side-opponent {
+      grid-template-areas: "label label label" "deck bench prizes" "discard active prizes";
+      border-bottom: 1px dashed var(--line);
+      margin-bottom: 0.65rem;
+      padding-bottom: 0.65rem;
+    }
+    .play-side-label { grid-area: label; font-weight: 700; }
+    .play-zone {
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 0.25rem;
+      min-height: 4.25rem;
+      padding: 0.2rem;
+      border: 1px dashed var(--line);
+      border-radius: 0.5rem;
+      background: var(--zone);
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .play-zone:hover, .play-zone[aria-pressed="true"] {
+      background: var(--selected-zone);
+      border-color: var(--selected);
+    }
+    .play-zone[aria-pressed="true"] {
+      border-style: solid;
+      box-shadow: inset 0 0 0 1px var(--selected);
+    }
+    .play-zone:focus-visible { outline: 2px solid var(--selected); outline-offset: 2px; }
+    .play-zone-active { grid-area: active; }
+    .play-zone-bench { grid-area: bench; }
+    .play-zone-prizes { grid-area: prizes; }
+    .play-zone-deck { grid-area: deck; }
+    .play-zone-discard { grid-area: discard; }
+    .play-zone-cards { display: flex; gap: 0.15rem; }
+    .play-zone-prizes .play-zone-cards { display: grid; grid-template-columns: repeat(2, 1fr); }
+    .play-zone-card {
+      width: clamp(0.65rem, 2vw, 1.15rem);
+      aspect-ratio: 5 / 7;
+      border: 1px solid var(--line);
+      border-radius: 0.2rem;
+      background: var(--mat);
+    }
+    .play-zone-deck .play-zone-card { box-shadow: 2px 2px 0 var(--line); }
+    .play-zone-prizes .play-zone-card, .play-zone-deck .play-zone-card { background: #42658c; }
+    .dark .play-mat {
+      --mat: #111e31;
+      --zone: #1e293b;
+      --line: #627a96;
+      --selected: #93c5fd;
+      --selected-zone: #234580;
+    }
+
+    html.dark { color-scheme: dark; }
+    .dark body { background: #0f172a; }
+    .dark .bg-white, .dark input:not([type="checkbox"]), .dark select { background-color: #1e293b; }
+    .dark .bg-slate-50, .dark .bg-slate-100 { background-color: #162034; }
+    .dark .bg-slate-200, .dark .hover\:bg-slate-50:hover,
+    .dark .hover\:bg-slate-200:hover { background-color: #334155; }
+    .dark .from-slate-100 { background-image: linear-gradient(135deg, #334155, #162034); }
+    .dark :is(.border-slate-100, .border-slate-200, .border-slate-200\/70,
+      .border-slate-200\/80, .border-slate-300),
+    .dark .divide-slate-100 > * + * { border-color: #40516a; }
+    .dark :is(.text-slate-800, .text-slate-900), .dark .hover\:text-slate-900:hover { color: #f1f5f9; }
+    .dark :is(.text-slate-600, .text-slate-700) { color: #cbd5e1; }
+    .dark :is(.text-slate-400, .text-slate-500), .dark input::placeholder { color: #a5b4ca; }
+
+    .dark .bg-blue-50 { background-color: #183465; }
+    .dark .bg-blue-100, .dark .hover\:bg-blue-50:hover, .dark .hover\:bg-blue-100:hover { background-color: #234580; }
+    .dark :is(.text-blue-600, .text-blue-700, .text-blue-800), .dark .hover\:text-blue-700:hover { color: #93c5fd; }
+    .dark .bg-emerald-50 { background-color: #064e3b; }
+    .dark .bg-emerald-100, .dark .hover\:bg-emerald-100:hover { background-color: #065f46; }
+    .dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800) { color: #6ee7b7; }
+    .dark .bg-amber-50 { background-color: #492d12; }
+    .dark :is(.text-amber-700, .text-amber-800, .text-amber-900) { color: #fcd34d; }
+    .dark .bg-rose-50, .dark .hover\:bg-rose-100:hover { background-color: #641833; }
+    .dark .text-rose-800, .dark .hover\:text-rose-700:hover { color: #fda4af; }
+    .dark .bg-indigo-50 { background-color: #312e81; }
+    .dark .text-indigo-700, .dark .text-purple-700 { color: #c4b5fd; }
   </style>
 </head>
 <body class="text-slate-800 antialiased">

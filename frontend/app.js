@@ -108,7 +108,7 @@ const TYPE_TAG_COLORS = {
   Colorless: "bg-slate-100 text-slate-700",
 };
 
-function CardDetailPage({ card, cards = [], onSelectCard, onBack, onAdd, onUpdateQty }) {
+function CardDetailPage({ card, cards = [], onSelectCard, onBack, backLabel, onOpenSet, onAdd, onUpdateQty }) {
   const [detail, setDetail] = useState(card);
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [imageZoomed, setImageZoomed] = useState(false);
@@ -153,7 +153,7 @@ function CardDetailPage({ card, cards = [], onSelectCard, onBack, onAdd, onUpdat
 
   const showEnglish = detail.english_name && detail.english_name.toLowerCase() !== detail.name.toLowerCase();
   const primaryTitle = showEnglish ? detail.english_name : detail.name;
-  const backLabel = detail.set_code || card.set_code || detail.set_id || "Set";
+  const openSet = onOpenSet ? () => onOpenSet(card.set_id) : onBack;
 
   return html`
     <div class="max-w-5xl mx-auto space-y-6">
@@ -163,10 +163,12 @@ function CardDetailPage({ card, cards = [], onSelectCard, onBack, onAdd, onUpdat
             onClick=${onBack}
             class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 shadow-sm"
           >
-            ← ${backLabel}
+            ← ${backLabel || detail.set_code || card.set_code || detail.set_id || "Set"}
           </button>
           <span class="hidden sm:inline text-slate-400">›</span>
-          <span class="hidden sm:inline text-slate-500 truncate max-w-[240px]">${detail.set_name || detail.set_id}</span>
+          ${onOpenSet
+            ? html`<button onClick=${openSet} class="hidden sm:inline text-slate-500 hover:underline truncate max-w-[240px]">${detail.set_name || detail.set_id}</button>`
+            : html`<span class="hidden sm:inline text-slate-500 truncate max-w-[240px]">${detail.set_name || detail.set_id}</span>`}
           <span class="hidden sm:inline text-slate-400">›</span>
           <span class="hidden sm:inline font-semibold text-slate-800">${primaryTitle} #${detail.local_id}</span>
         </div>
@@ -251,7 +253,7 @@ function CardDetailPage({ card, cards = [], onSelectCard, onBack, onAdd, onUpdat
               ${showEnglish && html`<span class="text-base sm:text-lg font-semibold text-slate-500">(${detail.name})</span>`}
             </h2>
             <p class="text-sm text-slate-500 mt-2">
-              From <button onClick=${onBack} class="font-semibold text-blue-600 hover:underline">${detail.set_name || detail.set_id} (${detail.set_code || detail.set_id})</button>
+              From <button onClick=${openSet} class="font-semibold text-blue-600 hover:underline">${detail.set_name || detail.set_id} (${detail.set_code || detail.set_id})</button>
             </p>
           </div>
 
@@ -516,24 +518,17 @@ function SetsOverview({ onOpenBinder, onRefreshStats }) {
   return html`
     <div class="space-y-6">
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-2">
-          ${[
-            ["all", "All Languages"],
-            ["ja", "🇯🇵 Japanese"],
-            ["en", "🇬🇧 English"],
-            ["de", "🇩🇪 German"],
-          ].map(([val, label]) => html`
-            <button
-              key=${val}
-              onClick=${() => setLanguage(val)}
-              class=${`px-3.5 py-1.5 rounded-full text-sm font-medium transition ${
-                language === val
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >${label}</button>
+        <select
+          aria-label="Filter sets by language"
+          value=${language}
+          onChange=${(e) => setLanguage(e.target.value)}
+          class="px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="all">All Languages</option>
+          ${Object.entries(LANG_META).map(([code, { flag, label }]) => html`
+            <option key=${code} value=${code}>${flag} ${label}</option>
           `)}
-        </div>
+        </select>
 
         <div class="flex flex-wrap items-center gap-3">
           <input
@@ -878,7 +873,7 @@ function SetBinder({ setId, onBack, onAdd, onUpdateQty }) {
   `;
 }
 
-function SearchAndAdd({ onAdd, onUpdateQty }) {
+function SearchAndAdd({ onOpenSet, onAdd, onUpdateQty }) {
   const [q, setQ] = useState("");
   const [language, setLanguage] = useState("ja");
   const [results, setResults] = useState([]);
@@ -925,6 +920,8 @@ function SearchAndAdd({ onAdd, onUpdateQty }) {
         <${CardDetailPage}
           card=${selectedCard}
           cards=${results}
+          backLabel="Back to Search"
+          onOpenSet=${onOpenSet}
           onSelectCard=${setSelectedCard}
           onBack=${closeCardDetail}
           onAdd=${onAdd}
@@ -1388,7 +1385,154 @@ function PokedexPage({ onAdd, onUpdateQty }) {
   `;
 }
 
+function PlayArea() {
+  const zones = {
+    active: { label: "Active Spot", description: "Your Active Pokémon attacks from here. If it’s Knocked Out, move a Pokémon from your Bench into this spot." },
+    bench: { label: "Bench", description: "Keep up to five Pokémon here. You can attach Energy to them to prepare for later turns." },
+    prizes: { label: "Prize Cards", description: "Start with six face-down Prize cards. When you Knock Out an opposing Pokémon, take the number of Prize cards its rules specify, usually one." },
+    deck: { label: "Deck", description: "Keep your deck face down. Draw one card from the top at the start of your turn." },
+    discard: { label: "Discard Pile", description: "Put used Item and Supporter cards, Knocked Out Pokémon, and their attached cards here face up." },
+  };
+  const [selection, setSelection] = useState({ side: "Your side", zone: "active" });
+
+  const renderZone = (side, zone, cards) => html`
+    <button
+      type="button"
+      class=${`play-zone play-zone-${zone}`}
+      aria-label=${`${side} · ${zones[zone].label}`}
+      aria-pressed=${selection.side === side && selection.zone === zone}
+      onClick=${() => setSelection({ side, zone })}
+    >
+      <span aria-hidden="true" class="play-zone-cards">
+        ${Array.from({ length: cards }, (_, index) => html`<span key=${index} class="play-zone-card"></span>`)}
+      </span>
+      <span>${zones[zone].label}</span>
+    </button>
+  `;
+
+  return html`
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+      <h3 class="text-lg font-bold text-slate-900">The play area</h3>
+      <p class="mt-1 mb-4">Select a zone to see what goes there.</p>
+      <div class="play-mat">
+        ${["Opponent’s side", "Your side"].map((side, index) => html`
+          <div key=${side} role="group" aria-label=${side} class=${`play-side ${index === 0 ? "play-side-opponent" : ""}`}>
+            <p class="play-side-label">${side}</p>
+            ${renderZone(side, "prizes", 6)}
+            ${renderZone(side, "bench", 5)}
+            ${renderZone(side, "active", 1)}
+            ${renderZone(side, "deck", 1)}
+            ${renderZone(side, "discard", 1)}
+          </div>
+        `)}
+      </div>
+      <div aria-live="polite" class="mt-3 rounded-xl bg-blue-50 text-blue-800 p-3">
+        <h4 class="font-bold">${selection.side} · ${zones[selection.zone].label}</h4>
+        <p class="mt-1">${zones[selection.zone].description}</p>
+      </div>
+    </section>
+  `;
+}
+
+function HowToPlay() {
+  const guides = [
+    {
+      title: "Build your first deck",
+      tip: "Choose a main attacker and a backup that can use the same Energy. Add Trainer cards that help you find them. Your 60 cards must include at least one Basic Pokémon. The usual limit is four cards with the same name, even across different sets or artwork. Basic Energy is exempt.",
+      url: "https://www.tcgplayer.com/content/article/How-to-Build-a-Pok%C3%A9mon-TCG-Deck/8648af7d-3107-4a77-8bcd-232afe615e37/",
+    },
+    {
+      title: "Plan the order of your moves",
+      tip: "Suppose you can draw cards and search for a Pokémon. If you need two different Pokémon, draw first. You might draw one of them and then use the search to find the other.",
+      url: "https://www.tcgplayer.com/content/article/How-to-Sequence-Correctly-In-The-Pok%C3%A9mon-TCG/d5eb5c78-de9d-47b6-b5da-30b65f3b837b/",
+    },
+    {
+      title: "Work out what’s in your Prize cards",
+      tip: "When a card lets you search your whole deck, count copies of your main attacker. If you packed three, see only two in the deck and have none in your hand, in play or in the discard pile, the third is probably a Prize. Keep your Prizes face down and plan around the two available copies.",
+      url: "https://www.tcgplayer.com/content/article/The-3-Principles-of-Prize-Checking/a015ad58-7ec5-41ea-ba50-56db0ee9d67f/",
+    },
+  ];
+
+  const steps = [
+    ["Set up the table", [
+      "Each player needs a 60-card deck. Have a coin and damage counters handy. Flip the coin to decide who gets to choose which player goes first.",
+      "Shuffle and draw 7 cards. If you have no Basic Pokémon, show your hand, shuffle it back and try again. Your opponent may draw an extra card for each extra mulligan you took beyond theirs.",
+      "Place one Basic Pokémon face down in front of you as your Active Pokémon. You may put up to 5 more Basics face down behind it on your Bench.",
+      "Put the top 6 cards of your deck face down to one side as your Prize cards. Both players turn their Pokémon face up."
+    ]],
+    ["Draw and prepare", [
+      "Draw one card to start your turn. Then take any of the following actions in any order, or skip straight to your attack.",
+      "Put Basic Pokémon on your Bench if there’s space. To evolve, place the matching next stage on top of a Pokémon. It keeps its damage and attached cards. Neither player can evolve on their first turn or evolve a Pokémon they just played or evolved this turn.",
+      "Once per turn, attach one Energy card from your hand to any of your Pokémon. You can power up a Benched Pokémon while your Active Pokémon fights.",
+      "Use Abilities as their text allows. You can play multiple Item cards, up to one Supporter and up to one Stadium per turn. The player going first can’t play a Supporter or attack on their first turn.",
+      "Once per turn, you may retreat by discarding Energy from your Active Pokémon equal to its Retreat Cost and switching it with a Benched Pokémon."
+    ]],
+    ["Attack and finish your turn", [
+      "Choose an attack on your Active Pokémon. Its attached Energy must cover the symbols beside the attack. A Colorless symbol accepts any Energy type. Energy stays attached unless a card says to discard it.",
+      "Follow the attack text. For damage to the opposing Active Pokémon, apply its Weakness and then Resistance if they match your attacker’s type. Place one damage counter for every 10 damage.",
+      "When damage reaches or exceeds a Pokémon’s HP, it’s Knocked Out. Its owner discards it and all attached cards, then promotes a Benched Pokémon if possible. The opponent usually takes one Prize card into their hand. Check the Pokémon’s rule box for extra Prizes.",
+      "Attacking ends your turn. You can also pass without attacking. Between turns, resolve Special Conditions and other Pokémon Checkup effects before the next player draws."
+    ]]
+  ];
+
+  return html`
+    <article class="max-w-3xl mx-auto space-y-5 text-sm leading-relaxed text-slate-700">
+      <div class="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-6 text-white">
+        <p class="text-xs font-bold uppercase tracking-wider">Pokémon Trading Card Game</p>
+        <h2 class="text-3xl font-extrabold mt-1 mb-3">How to Play</h2>
+        <p>Battle with one Active Pokémon at a time and prepare replacements on your Bench. You win as soon as any one of these happens.</p>
+        <ul class="list-disc pl-5 mt-2">
+          <li>You take your last Prize card.</li>
+          <li>Your opponent has no Pokémon left in play.</li>
+          <li>Your opponent can’t draw a card at the start of their turn.</li>
+        </ul>
+      </div>
+      <${PlayArea} />
+      ${steps.map(([title, actions], index) => html`
+        <section key=${title} class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 class="flex items-center gap-3 text-lg font-bold text-slate-900">
+            <span class="rounded-full bg-blue-50 text-blue-700 text-sm w-8 h-8 grid place-items-center">${index + 1}</span>
+            ${title}
+          </h3>
+          <ul class="list-disc pl-5 space-y-3 mt-4">
+            ${actions.map(action => html`<li key=${action}>${action}</li>`)}
+          </ul>
+        </section>
+      `)}
+      <aside class="rounded-2xl bg-blue-50 text-blue-800 p-5">
+        <h3 class="font-bold mb-1">Example attack</h3>
+        <p>Your Water Pokémon has one Water Energy and one Grass Energy. That covers an attack costing one Water and one Colorless. If the attack deals 30 damage and the defending Pokémon has ×2 Weakness to Water, place 6 damage counters. That’s enough to Knock Out a Pokémon with 60 HP remaining.</p>
+      </aside>
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="text-lg font-bold text-slate-900">More ways to learn</h3>
+        <div class="divide-y divide-slate-100">
+          ${guides.map(guide => html`
+            <details key=${guide.url} class="py-3">
+              <summary class="cursor-pointer font-semibold text-slate-800">${guide.title}</summary>
+              <p class="my-2">${guide.tip}</p>
+              <a class="font-semibold text-blue-600 hover:underline" href=${guide.url} target="_blank" rel="noopener noreferrer">Read the TCGplayer guide ↗</a>
+            </details>
+          `)}
+        </div>
+        <a class="inline-block mt-2 font-semibold text-blue-600 hover:underline" href="https://www.tcgplayer.com/content/pokemon/how-to-play" target="_blank" rel="noopener noreferrer">Browse all Pokémon how-to guides on TCGplayer ↗</a>
+      </section>
+      <p>Card text can override these basic rules. For special cases, see the
+        <a class="font-semibold text-blue-600 underline" href="https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf" target="_blank" rel="noopener noreferrer">official Pokémon TCG rulebook (PDF)</a>.
+      </p>
+    </article>
+  `;
+}
+
 function App() {
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.classList.contains("dark"));
+
+  const toggleTheme = () => {
+    const next = !darkMode;
+    document.documentElement.classList.toggle("dark", next);
+    setDarkMode(next);
+    try { localStorage.setItem("pokebinder:theme", next ? "dark" : "light"); } catch {}
+  };
+
   const [tab, setTab] = useState(() => {
     try { return sessionStorage.getItem("pokebinder:tab") || "sets"; } catch { return "sets"; }
   });
@@ -1421,7 +1565,8 @@ function App() {
   }, [tab, activeSetId]);
 
   const openSetBinder = (setId) => {
-    savedSetsScrollY.current = window.scrollY;
+    savedSetsScrollY.current = tab === "sets" ? window.scrollY : 0;
+    setTab("sets");
     setActiveSetId(setId);
     window.scrollTo(0, 0);
   };
@@ -1462,12 +1607,13 @@ function App() {
             </div>
           </div>
 
-          <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+          <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1 rounded-xl">
             ${[
               ["sets", "Sets Overview"],
               ["pokedex", "Pokédex"],
               ["search", "Search & Add"],
               ["collection", "My Collection"],
+              ["guide", "How to Play"],
             ].map(([id, label]) => html`
               <button
                 key=${id}
@@ -1483,6 +1629,20 @@ function App() {
             <span class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800">
               ${stats.total_cards} cards (${stats.unique_cards} unique) • ${stats.sets_started} sets${stats.estimated_value_eur > 0 ? ` • ~€${stats.estimated_value_eur.toFixed(2)}` : ""}
             </span>
+            <button
+              type="button"
+              aria-label="Dark mode"
+              aria-pressed=${darkMode}
+              title=${darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              onClick=${toggleTheme}
+              class="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
+            >
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                ${darkMode
+                  ? html`<circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />`
+                  : html`<path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />`}
+              </svg>
+            </button>
             <a
               href="/api/collection/export"
               class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700"
@@ -1505,7 +1665,8 @@ function App() {
           </div>
         `}
         ${tab === "pokedex" && html`<${PokedexPage} onAdd=${handleAdd} onUpdateQty=${handleUpdateQty} />`}
-        ${tab === "search" && html`<${SearchAndAdd} onAdd=${handleAdd} onUpdateQty=${handleUpdateQty} />`}
+        ${tab === "search" && html`<${SearchAndAdd} onOpenSet=${openSetBinder} onAdd=${handleAdd} onUpdateQty=${handleUpdateQty} />`}
+        ${tab === "guide" && html`<${HowToPlay} />`}
         ${tab === "collection" && html`<${MyCollection} onAdd=${handleAdd} onUpdateQty=${handleUpdateQty} />`}
       </main>
     </div>
